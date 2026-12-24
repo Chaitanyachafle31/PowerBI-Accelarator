@@ -24,3 +24,9 @@ tmp/
 uploads/
 reports/
 *.audit.json
+
+# Frontend dependencies / build output
+node_modules/
+web/dist/
+web/.vite/
+*.tsbuildinfo

@@ -4,6 +4,8 @@
 
 `modelaudit_api` wraps `modelaudit_core` in a FastAPI service (Phase 2 backend) with ephemeral streaming uploads, relationship-graph payloads, VertiPaq footprint summaries, and stateless CSV/Markdown/JSON report exports.
 
+`web/` is the Phase 2 React 19 + TypeScript + Vite + Tailwind CSS frontend providing drag-and-drop uploads, score cards, a sortable/filterable findings table, an interactive `@xyflow/react` relationship diagram, VertiPaq column footprint charts, and report exports.
+
 No raw table rows are persisted or emitted; uploaded/inspected archives are guarded against zip-slip and zip-bomb payloads, and M expressions redact common credential literals.
 
 ## Project Layout
@@ -31,6 +33,14 @@ pbi_work/
 │       ├── exports.py        # Formula-safe CSV, Markdown, JSON exporters
 │       ├── app.py            # Endpoints & security middleware
 │       └── __main__.py       # Uvicorn launcher
+├── web/                      # React 19 + TypeScript + Vite frontend (Phase 2)
+│   ├── Dockerfile            # Multi-stage node:22-alpine -> nginx-unprivileged
+│   ├── nginx.conf            # SPA fallback + /api/ proxy + 250m body limit
+│   └── src/
+│       ├── components/       # Upload, Summary, FindingsTable, Dialog, Diagram, VertiPaq, Metadata
+│       ├── api.ts
+│       ├── format.ts
+│       └── types.ts
 └── tests/
     ├── fixtures/
     │   └── Artificial_Intelligence_Sample.pbix
@@ -65,11 +75,26 @@ pbi_work/
 | `POST` | `/api/audit` | Multipart `.pbix`/`.pbit` upload → `AuditReport` + `ModelGraph` + `top_columns` (ephemeral temp dir deleted immediately) |
 | `POST` | `/api/export/{csv\|markdown\|json}` | Stateless export of an `AuditReport` with CSV formula-injection neutralization |
 
+## Quick Start (Local Frontend Dev)
+
+Requires Node.js LTS (`>=20`). Run the API in one terminal and Vite in another:
+
+```powershell
+# Terminal 1 — FastAPI backend
+.\.venv\Scripts\python -m modelaudit_api
+
+# Terminal 2 — React frontend (proxies /api -> http://127.0.0.1:8000)
+Set-Location web
+npm install
+npm run dev
+# Open http://127.0.0.1:5173
+```
+
 ## Quick Start (Local Docker)
 
 ```powershell
-# Run API service
-docker compose up --build api
+# Run full stack (web on http://127.0.0.1:5173, API on http://127.0.0.1:8000)
+docker compose up --build api web
 
 # Run CLI one-off
 docker compose --profile cli run --rm modelaudit /data/Artificial_Intelligence_Sample.pbix
