@@ -16,8 +16,7 @@ interface UploadViewProps {
   uploading: boolean;
   error: string | null;
   onFileSelected: (file: File) => void;
-  heading?: string;
-  subheading?: string;
+  showHeader?: boolean;
   showRules?: boolean;
 }
 
@@ -35,8 +34,7 @@ export function UploadView({
   uploading,
   error,
   onFileSelected,
-  heading = "Audit your Power BI semantic model",
-  subheading = "Upload a .pbix or .pbit file to get a deterministic health score, prioritized best-practice findings, an interactive relationship diagram, and VertiPaq column footprint analysis.",
+  showHeader = false,
   showRules = true,
 }: UploadViewProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,26 +74,30 @@ export function UploadView({
   const displayError = localError ?? error;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
       <section className="surface-card p-6 sm:p-8">
-        <div className="mb-6 max-w-2xl">
-          <div
-            className="mb-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium"
-            style={{
-              backgroundColor: "var(--color-brand-soft)",
-              color: "var(--color-brand)",
-            }}
-          >
-            <ShieldCheck size={14} aria-hidden="true" />
-            Ephemeral Analysis · Zero Raw Rows Stored
+        {showHeader && (
+          <div className="mb-6 max-w-2xl">
+            <div
+              className="mb-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium"
+              style={{
+                backgroundColor: "var(--color-brand-soft)",
+                color: "var(--color-brand)",
+              }}
+            >
+              <ShieldCheck size={14} aria-hidden="true" />
+              Ephemeral Analysis · Zero Raw Rows Stored
+            </div>
+            <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">
+              Audit your Power BI semantic model
+            </h1>
+            <p className="mt-2 mb-0 text-sm leading-relaxed" style={{ color: "var(--color-text-muted)" }}>
+              Upload a .pbix or .pbit file to get a deterministic health score, prioritized
+              best-practice findings, an interactive relationship diagram, and VertiPaq column
+              footprint analysis.
+            </p>
           </div>
-          <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">
-            {heading}
-          </h1>
-          <p className="mt-2 mb-0 text-sm leading-relaxed" style={{ color: "var(--color-text-muted)" }}>
-            {subheading}
-          </p>
-        </div>
+        )}
 
         <div
           onDragOver={(event) => {

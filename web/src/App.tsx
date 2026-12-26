@@ -1,16 +1,10 @@
 import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  Database,
-  GitFork,
-  Info,
-  ShieldCheck,
-  Upload,
-} from "lucide-react";
+import { AlertTriangle, Database, GitFork, Info } from "lucide-react";
 import { ApiError, fetchHealth, fetchRules, uploadAndAudit } from "./api";
 import type { AuditResponse, Finding, HealthResponse, RuleMetadata } from "./types";
 import { FEATURE_NAV_ITEMS, type FeatureKey } from "./features";
 import { AppHeader } from "./components/AppHeader";
+import { CategoryHeader } from "./components/CategoryHeader";
 import { FeaturePlaceholder } from "./components/FeaturePlaceholder";
 import { LoginDialog } from "./components/LoginDialog";
 import { UploadView } from "./components/UploadView";
@@ -125,43 +119,22 @@ export function App() {
   const activeFeatureMeta =
     FEATURE_NAV_ITEMS.find((item) => item.key === activeFeature) ?? FEATURE_NAV_ITEMS[0];
 
-  const renderContextBar = (title: string, subtitle: string) => (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="m-0 text-xl font-semibold tracking-tight">{title}</h1>
-        <p className="m-0 mt-0.5 text-xs" style={{ color: "var(--color-text-muted)" }}>
-          {subtitle}
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className="hidden items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium sm:inline-flex"
-          style={{
-            backgroundColor: "var(--color-good-soft)",
-            color: "var(--color-good)",
-          }}
-        >
-          <ShieldCheck size={12} aria-hidden="true" />
-          Ephemeral · Zero Rows Saved
-        </span>
-        {audit && (
-          <button
-            type="button"
-            onClick={handleResetAudit}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer"
-            style={{
-              borderColor: "var(--color-border)",
-              backgroundColor: "var(--color-surface)",
-              color: "var(--color-text)",
-            }}
-          >
-            <Upload size={13} aria-hidden="true" />
-            Audit another file
-          </button>
-        )}
-      </div>
-    </div>
-  );
+  const getSubtitleOverride = (): string | undefined => {
+    if (!audit) return undefined;
+    if (activeFeature === "data-modeler") {
+      return `Showing ${audit.graph.nodes.length} tables and ${audit.graph.edges.length} relationships from ${audit.report.source_name}.`;
+    }
+    if (activeFeature === "report-analyser") {
+      return `Deterministic assessment for ${audit.report.source_name} — score ${audit.report.score.overall_score}/100 (Grade ${audit.report.score.grade}), ${audit.report.findings.length} findings.`;
+    }
+    if (activeFeature === "pbix-visualiser") {
+      return `Inspecting VertiPaq memory footprint and schema diagram for ${audit.report.source_name} (supports up to 500 MiB).`;
+    }
+    if (activeFeature === "home") {
+      return `Active audit loaded for ${audit.report.source_name}. Switch tabs above to jump straight to Data Modeler, Report Analyser, or PBIX Visualiser.`;
+    }
+    return undefined;
+  };
 
   const renderDiagram = (graph: AuditResponse["graph"]) => (
     <Suspense
@@ -199,22 +172,12 @@ export function App() {
             uploading={uploading}
             error={uploadError}
             onFileSelected={handleFileSelected}
-            heading="Data Modeler"
-            subheading="Upload a .pbix or .pbit file to visualize table roles (fact vs dimension), relationships, cardinality, inactive paths, and auto-date clutter."
             showRules={false}
           />
         );
       }
 
-      return (
-        <div>
-          {renderContextBar(
-            `Data Modeler — ${audit.report.source_name}`,
-            `${audit.graph.nodes.length} tables · ${audit.graph.edges.length} relationships`
-          )}
-          {renderDiagram(audit.graph)}
-        </div>
-      );
+      return renderDiagram(audit.graph);
     }
 
     if (activeFeature === "report-analyser") {
@@ -227,18 +190,12 @@ export function App() {
             uploading={uploading}
             error={uploadError}
             onFileSelected={handleFileSelected}
-            heading="Report Analyser"
-            subheading="Upload a .pbix or .pbit file to run deterministic best-practice checks, review health scores, and export CSV, Markdown, or JSON reports."
           />
         );
       }
 
       return (
         <div className="space-y-6">
-          {renderContextBar(
-            "Report Analyser",
-            `Deterministic assessment for ${audit.report.source_name}`
-          )}
           <SummaryHeader audit={audit} />
           <FindingsTable
             findings={audit.report.findings}
@@ -259,8 +216,6 @@ export function App() {
             uploading={uploading}
             error={uploadError}
             onFileSelected={handleFileSelected}
-            heading="PBIX Visualiser"
-            subheading="Inspect VertiPaq dictionary, hash index, and data segment sizes alongside your semantic model diagram. Supports .pbix and .pbit files up to 500 MiB."
             showRules={false}
           />
         );
@@ -268,10 +223,6 @@ export function App() {
 
       return (
         <div className="space-y-6">
-          {renderContextBar(
-            `PBIX Visualiser — ${audit.report.source_name}`,
-            `File size & VertiPaq memory footprint · up to 500 MiB supported`
-          )}
           <VertiPaqPanel
             columns={audit.top_columns}
             hasVertipaqStats={audit.report.capabilities.has_vertipaq_stats}
@@ -297,10 +248,6 @@ export function App() {
 
     return (
       <div className="space-y-6">
-        {renderContextBar(
-          "Model Audit Overview",
-          `Switch tabs above to jump straight to Data Modeler, Report Analyser, or PBIX Visualiser.`
-        )}
         <SummaryHeader audit={audit} />
 
         <div>
@@ -413,6 +360,12 @@ export function App() {
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        <CategoryHeader
+          feature={activeFeatureMeta}
+          subtitleOverride={getSubtitleOverride()}
+          hasAudit={audit !== null}
+          onResetAudit={handleResetAudit}
+        />
         {renderMainContent()}
       </main>
 

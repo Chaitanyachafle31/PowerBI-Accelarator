@@ -653,6 +653,83 @@ progress.audit-progress::-moz-progress-bar {
 }
 
 /* --------------------------------------------------------------------------
+ * Category Header & Subheader Banner
+ * -------------------------------------------------------------------------- */
+.category-hero {
+  border: 1px solid var(--color-border);
+  border-radius: 0.875rem;
+  background: linear-gradient(
+    135deg,
+    var(--color-surface) 0%,
+    color-mix(in srgb, var(--color-nav-active-bg) 52%, var(--color-surface)) 100%
+  );
+  padding-block: 1.25rem;
+  padding-inline: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .category-hero {
+    padding-block: 1.5rem;
+    padding-inline: 1.75rem;
+  }
+}
+
+.category-hero-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-nav-active-border);
+  background-color: var(--color-nav-active-bg);
+  color: var(--color-nav-active-text);
+}
+
+.category-hero-icon[data-status="planned"] {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+}
+
+.category-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--color-nav-active-text);
+}
+
+.category-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding-block: 0.16rem;
+  padding-inline: 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.category-status-live {
+  background-color: var(--color-good-soft);
+  color: var(--color-good);
+}
+
+.category-status-dot {
+  inline-size: 0.42rem;
+  block-size: 0.42rem;
+  border-radius: 999px;
+  background-color: currentColor;
+}
+
+.category-status-planned {
+  background-color: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+/* --------------------------------------------------------------------------
  * Accessible Tabs
  * -------------------------------------------------------------------------- */
 .ma-tablist {
