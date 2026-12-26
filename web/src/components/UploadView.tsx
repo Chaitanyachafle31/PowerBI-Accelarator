@@ -16,6 +16,9 @@ interface UploadViewProps {
   uploading: boolean;
   error: string | null;
   onFileSelected: (file: File) => void;
+  heading?: string;
+  subheading?: string;
+  showRules?: boolean;
 }
 
 const ACCEPTED_EXTENSIONS = [".pbix", ".pbit"];
@@ -32,6 +35,9 @@ export function UploadView({
   uploading,
   error,
   onFileSelected,
+  heading = "Audit your Power BI semantic model",
+  subheading = "Upload a .pbix or .pbit file to get a deterministic health score, prioritized best-practice findings, an interactive relationship diagram, and VertiPaq column footprint analysis.",
+  showRules = true,
 }: UploadViewProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -84,12 +90,10 @@ export function UploadView({
             Ephemeral Analysis · Zero Raw Rows Stored
           </div>
           <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">
-            Audit your Power BI semantic model
+            {heading}
           </h1>
           <p className="mt-2 mb-0 text-sm leading-relaxed" style={{ color: "var(--color-text-muted)" }}>
-            Upload a <code>.pbix</code> or <code>.pbit</code> file to get a deterministic health
-            score, prioritized best-practice findings, an interactive relationship diagram, and
-            VertiPaq column footprint analysis.
+            {subheading}
           </p>
         </div>
 
@@ -241,7 +245,7 @@ export function UploadView({
         </div>
       </section>
 
-      {rules.length > 0 && (
+      {showRules && rules.length > 0 && (
         <section className="surface-card p-6">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="m-0 text-base font-semibold">

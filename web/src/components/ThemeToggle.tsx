@@ -22,7 +22,11 @@ function applySchemeMeta(value: "light" | "dark" | null): void {
   }
 }
 
-export function ThemeToggle() {
+interface ThemeToggleProps {
+  compact?: boolean;
+}
+
+export function ThemeToggle({ compact = false }: ThemeToggleProps) {
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY) return;
@@ -60,7 +64,11 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={handleToggle}
-      className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors"
+      className={
+        compact
+          ? "inline-flex h-9 w-9 items-center justify-center rounded-lg border cursor-pointer transition-colors"
+          : "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors"
+      }
       style={{
         borderColor: "var(--color-border)",
         backgroundColor: "var(--color-surface)",
@@ -69,13 +77,13 @@ export function ThemeToggle() {
       title="Toggle color theme"
     >
       <span className="theme-icon-to-dark">
-        <Moon size={14} aria-hidden="true" />
-        <span className="hidden sm:inline">Dark</span>
+        <Moon size={compact ? 16 : 14} aria-hidden="true" />
+        {!compact && <span className="hidden sm:inline">Dark</span>}
         <span className="sr-only">Switch to dark theme</span>
       </span>
       <span className="theme-icon-to-light">
-        <Sun size={14} aria-hidden="true" />
-        <span className="hidden sm:inline">Light</span>
+        <Sun size={compact ? 16 : 14} aria-hidden="true" />
+        {!compact && <span className="hidden sm:inline">Light</span>}
         <span className="sr-only">Switch to light theme</span>
       </span>
     </button>
