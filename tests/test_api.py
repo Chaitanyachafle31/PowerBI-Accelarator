@@ -71,7 +71,7 @@ def test_health_endpoint(client: TestClient) -> None:
     body = resp.json()
     assert body["status"] == "ok"
     assert set(body["supported_formats"]) == {"pbix", "pbit"}
-    assert body["max_upload_bytes"] > 0
+    assert body["max_upload_bytes"] == 500 * 1024 * 1024
     assert resp.headers["x-content-type-options"] == "nosniff"
     assert resp.headers["x-frame-options"] == "DENY"
     assert resp.headers["cache-control"] == "no-store"
@@ -81,10 +81,12 @@ def test_rules_catalog_endpoint(client: TestClient) -> None:
     resp = client.get("/api/rules")
     assert resp.status_code == 200
     rules = resp.json()
-    assert len(rules) == 10
+    assert len(rules) == 14
     rule_ids = {r["rule_id"] for r in rules}
     assert "DAX_FILTER_TABLE_IN_CALCULATE" in rule_ids
     assert "PERF_HIGH_CARDINALITY_COLUMN" in rule_ids
+    assert "MODEL_NO_MEASURES" in rule_ids
+    assert "MODEL_FLOAT_KEY_COLUMN" in rule_ids
 
 
 @pytest.mark.skipif(not FIXTURE_PBIX.is_file(), reason="PBIX fixture missing")
@@ -112,7 +114,7 @@ def test_audit_pbix_fixture(
     assert report["source_format"] == "pbix"
     assert report["score"]["overall_score"] == 56
     assert report["score"]["grade"] == "D"
-    assert report["score"]["finding_count"] == 18
+    assert report["score"]["finding_count"] == 20
 
     assert len(graph["nodes"]) == 12
     assert len(graph["edges"]) == 12
@@ -222,3 +224,73 @@ def test_export_csv_and_markdown(client: TestClient) -> None:
 def test_safe_download_stem() -> None:
     assert safe_download_stem("../../my model (v2).pbix") == "my_model_v2"
     assert safe_download_stem("...") == "modelaudit_report"
+
+
+def test_graph_ignores_auto_date_edges_for_role_classification() -> None:
+    from modelaudit_api.graph import build_model_graph
+    from modelaudit_core.rules import audit_model
+    from modelaudit_core.schemas import ColumnIR, ModelIR, RelationshipIR, TableIR
+
+    model = ModelIR(
+        source_name="auto_date_roles.pbix",
+        source_format="pbix",
+        file_size_bytes=1024,
+        tables=[
+            TableIR(
+                name="transactions",
+                columns=[
+                    ColumnIR(table_name="transactions", name="customer_id", data_type="Int64"),
+                    ColumnIR(table_name="transactions", name="txn_dt", data_type="datetime64[ns]"),
+                ],
+            ),
+            TableIR(
+                name="customers",
+                columns=[
+                    ColumnIR(table_name="customers", name="customer_id", data_type="Int64"),
+                    ColumnIR(table_name="customers", name="created_at", data_type="datetime64[ns]"),
+                    ColumnIR(table_name="customers", name="updated_at", data_type="datetime64[ns]"),
+                ],
+            ),
+            TableIR(
+                name="LocalDateTable_1",
+                is_hidden=True,
+                columns=[ColumnIR(table_name="LocalDateTable_1", name="Date", is_hidden=True)],
+            ),
+            TableIR(
+                name="LocalDateTable_2",
+                is_hidden=True,
+                columns=[ColumnIR(table_name="LocalDateTable_2", name="Date", is_hidden=True)],
+            ),
+        ],
+        relationships=[
+            RelationshipIR(
+                from_table="transactions",
+                from_column="customer_id",
+                to_table="customers",
+                to_column="customer_id",
+                cardinality="M:1",
+                cross_filtering="Single",
+            ),
+            RelationshipIR(
+                from_table="customers",
+                from_column="created_at",
+                to_table="LocalDateTable_1",
+                to_column="Date",
+                cardinality="M:1",
+                cross_filtering="Single",
+            ),
+            RelationshipIR(
+                from_table="customers",
+                from_column="updated_at",
+                to_table="LocalDateTable_2",
+                to_column="Date",
+                cardinality="M:1",
+                cross_filtering="Single",
+            ),
+        ],
+    )
+    graph = build_model_graph(model, audit_model(model))
+    roles = {n.name: n.role for n in graph.nodes}
+    assert roles["transactions"] == "fact"
+    assert roles["customers"] == "dimension"
+    assert roles["LocalDateTable_1"] == "auto_date"

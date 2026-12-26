@@ -27,9 +27,9 @@ from modelaudit_core.parsers import load_model
 from modelaudit_core.rules import ALL_RULES, audit_model
 from modelaudit_core.schemas import AuditReport, SourceFormat
 from modelaudit_core.scorer import SEVERITY_LABELS
-from modelaudit_core.security import SecurityError
+from modelaudit_core.security import DEFAULT_ZIP_LIMITS, SecurityError, ZipSafetyLimits
 
-DEFAULT_MAX_UPLOAD_BYTES = 250 * 1024 * 1024  # 250 MiB
+DEFAULT_MAX_UPLOAD_BYTES = 500 * 1024 * 1024  # 500 MiB
 CHUNK_SIZE_BYTES = 1024 * 1024  # 1 MiB
 SUPPORTED_UPLOAD_FORMATS: tuple[SourceFormat, ...] = ("pbix", "pbit")
 
@@ -66,6 +66,16 @@ def create_app(*, max_upload_bytes: int | None = None) -> FastAPI:
         max_upload_bytes
         if max_upload_bytes is not None
         else int(os.getenv("MODELAUDIT_MAX_UPLOAD_BYTES", str(DEFAULT_MAX_UPLOAD_BYTES)))
+    )
+    zip_limits = ZipSafetyLimits(
+        max_compressed_bytes=max(effective_max_bytes, 1),
+        max_uncompressed_bytes=max(
+            DEFAULT_ZIP_LIMITS.max_uncompressed_bytes, effective_max_bytes * 4
+        ),
+        max_member_bytes=max(DEFAULT_ZIP_LIMITS.max_member_bytes, effective_max_bytes * 3),
+        max_entries=DEFAULT_ZIP_LIMITS.max_entries,
+        max_compression_ratio=DEFAULT_ZIP_LIMITS.max_compression_ratio,
+        ratio_check_min_uncompressed=DEFAULT_ZIP_LIMITS.ratio_check_min_uncompressed,
     )
 
     application = FastAPI(
@@ -155,7 +165,7 @@ def create_app(*, max_upload_bytes: int | None = None) -> FastAPI:
                     raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
                 try:
-                    model = load_model(target_path)
+                    model = load_model(target_path, zip_limits=zip_limits)
                 except SecurityError as exc:
                     raise HTTPException(status_code=400, detail=str(exc)) from exc
                 except ValueError as exc:

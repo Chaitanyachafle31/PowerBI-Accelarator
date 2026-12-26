@@ -15,7 +15,13 @@ from modelaudit_core.schemas import (
     RelationshipIR,
     TableIR,
 )
-from modelaudit_core.security import SecurityError, redact_m_secrets, validate_zip_archive
+from modelaudit_core.security import (
+    DEFAULT_ZIP_LIMITS,
+    SecurityError,
+    ZipSafetyLimits,
+    redact_m_secrets,
+    validate_zip_archive,
+)
 
 
 def _join_expression(value: Any) -> str:
@@ -48,9 +54,9 @@ def _normalize_cardinality(from_card: str | None, to_card: str | None) -> str | 
     return f"{left}:{right}"
 
 
-def parse_pbit(path: Path) -> ModelIR:
+def parse_pbit(path: Path, *, zip_limits: ZipSafetyLimits = DEFAULT_ZIP_LIMITS) -> ModelIR:
     """Parse a .pbit archive into a normalized ModelIR."""
-    infos = validate_zip_archive(path)
+    infos = validate_zip_archive(path, limits=zip_limits)
     member_names = {info.filename for info in infos}
     schema_member = next(
         (name for name in member_names if name.lower() == "datamodelschema"),

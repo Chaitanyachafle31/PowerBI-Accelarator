@@ -20,9 +20,10 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       MODELAUDIT_CORS_ORIGINS: "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
+      MODELAUDIT_MAX_UPLOAD_BYTES: "524288000"
     read_only: true
     tmpfs:
-      - /tmp:size=512m,mode=1777
+      - /tmp:size=1024m,mode=1777
     security_opt:
       - no-new-privileges:true
 

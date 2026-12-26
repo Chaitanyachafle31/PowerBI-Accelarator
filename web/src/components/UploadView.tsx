@@ -38,7 +38,7 @@ export function UploadView({
   const [localError, setLocalError] = useState<string | null>(null);
   const [selectedName, setSelectedName] = useState<string | null>(null);
 
-  const maxBytes = health?.max_upload_bytes ?? 250 * 1024 * 1024;
+  const maxBytes = health?.max_upload_bytes ?? 500 * 1024 * 1024;
 
   const acceptFile = (file: File | null | undefined) => {
     setLocalError(null);

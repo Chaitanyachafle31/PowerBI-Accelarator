@@ -45,7 +45,10 @@ def build_model_graph(model: ModelIR, report: AuditReport) -> ModelGraph:
     table_names = {t.name for t in model.tables}
     from_counts: dict[str, int] = {t.name: 0 for t in model.tables}
     to_counts: dict[str, int] = {t.name: 0 for t in model.tables}
+    biz_from_counts: dict[str, int] = {t.name: 0 for t in model.tables}
+    biz_to_counts: dict[str, int] = {t.name: 0 for t in model.tables}
     fk_cols_by_table: dict[str, set[str]] = {t.name: set() for t in model.tables}
+    auto_fk_cols_by_table: dict[str, set[str]] = {t.name: set() for t in model.tables}
     pk_cols_by_table: dict[str, set[str]] = {t.name: set() for t in model.tables}
     measure_counts: dict[str, int] = {t.name: 0 for t in model.tables}
     finding_counts: dict[str, int] = {t.name: 0 for t in model.tables}
@@ -72,11 +75,18 @@ def build_model_graph(model: ModelIR, report: AuditReport) -> ModelGraph:
             key=lambda r: (r.from_table, r.from_column, r.to_table, r.to_column),
         )
     ):
+        is_auto_edge = _is_auto_date_table(rel.from_table) or _is_auto_date_table(rel.to_table)
         if rel.from_table in from_counts:
             from_counts[rel.from_table] += 1
-            fk_cols_by_table[rel.from_table].add(rel.from_column)
+            if is_auto_edge:
+                auto_fk_cols_by_table[rel.from_table].add(rel.from_column)
+            else:
+                biz_from_counts[rel.from_table] += 1
+                fk_cols_by_table[rel.from_table].add(rel.from_column)
         if rel.to_table in to_counts:
             to_counts[rel.to_table] += 1
+            if not is_auto_edge:
+                biz_to_counts[rel.to_table] += 1
             pk_cols_by_table[rel.to_table].add(rel.to_column)
 
         is_bidir = _is_bidirectional(rel.cross_filtering)
@@ -118,13 +128,18 @@ def build_model_graph(model: ModelIR, report: AuditReport) -> ModelGraph:
             role = "measures"
         elif is_disconnected:
             role = "disconnected"
-        elif from_counts[table.name] > to_counts[table.name]:
+        elif biz_from_counts[table.name] > biz_to_counts[table.name]:
             role = "fact"
+        elif biz_from_counts[table.name] == 0 and biz_to_counts[table.name] == 0:
+            role = "fact" if from_counts[table.name] > to_counts[table.name] else "dimension"
         else:
             role = "dimension"
 
         key_cols = sorted(
             {c.name for c in table.columns if c.is_key} | pk_cols_by_table[table.name]
+        )
+        ordered_fks = sorted(fk_cols_by_table[table.name]) + sorted(
+            auto_fk_cols_by_table[table.name] - fk_cols_by_table[table.name]
         )
         total_bytes = sum(c.total_bytes for c in table.columns)
         calc_count = sum(1 for c in table.columns if c.is_calculated)
@@ -145,7 +160,7 @@ def build_model_graph(model: ModelIR, report: AuditReport) -> ModelGraph:
                 finding_count=finding_counts[table.name],
                 max_severity=max_sev[table.name],
                 key_columns=key_cols[:12],
-                foreign_key_columns=sorted(fk_cols_by_table[table.name])[:12],
+                foreign_key_columns=ordered_fks[:12],
             )
         )
 

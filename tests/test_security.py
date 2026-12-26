@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from modelaudit_core.security import (
+    DEFAULT_ZIP_LIMITS,
     SecurityError,
     ZipSafetyLimits,
     redact_m_secrets,
@@ -63,3 +64,9 @@ def test_redacts_m_credentials() -> None:
     assert "xyz123" not in redacted
     assert "eyJhbGciOiJIUzI1NiJ9" not in redacted
     assert "[REDACTED]" in redacted
+
+
+def test_default_zip_limits_support_500mib_pbix() -> None:
+    assert DEFAULT_ZIP_LIMITS.max_compressed_bytes == 500 * 1024 * 1024
+    assert DEFAULT_ZIP_LIMITS.max_member_bytes >= 1536 * 1024 * 1024
+    assert DEFAULT_ZIP_LIMITS.max_uncompressed_bytes >= 2 * 1024 * 1024 * 1024

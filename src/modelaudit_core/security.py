@@ -14,9 +14,9 @@ class SecurityError(ValueError):
 
 @dataclass(frozen=True)
 class ZipSafetyLimits:
-    max_compressed_bytes: int = 250 * 1024 * 1024  # 250 MiB
-    max_uncompressed_bytes: int = 1024 * 1024 * 1024  # 1 GiB
-    max_member_bytes: int = 512 * 1024 * 1024  # 512 MiB
+    max_compressed_bytes: int = 500 * 1024 * 1024  # 500 MiB
+    max_uncompressed_bytes: int = 2 * 1024 * 1024 * 1024  # 2 GiB
+    max_member_bytes: int = 1536 * 1024 * 1024  # 1.5 GiB
     max_entries: int = 5_000
     max_compression_ratio: float = 200.0
     ratio_check_min_uncompressed: int = 1024 * 1024  # 1 MiB

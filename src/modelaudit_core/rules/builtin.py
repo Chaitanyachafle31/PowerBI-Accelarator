@@ -21,9 +21,11 @@ _FILTER_ALL_RE = re.compile(
 )
 _AUTO_DATE_PREFIXES = ("LocalDateTable_", "DateTableTemplate_")
 
-# Thresholds for VertiPaq high-cardinality detection (.pbix only).
+# Thresholds for VertiPaq high-cardinality and Phase 3 structural rules.
 HIGH_CARDINALITY_THRESHOLD = 100_000
 HIGH_CARDINALITY_SIZE_BYTES = 10 * 1024 * 1024  # 10 MiB
+WIDE_TABLE_COLUMN_THRESHOLD = 50
+_FLOAT_TYPE_TOKENS = {"double", "float", "float32", "float64", "single"}
 
 
 def _is_auto_date_table(table_name: str) -> bool:
@@ -339,6 +341,100 @@ def _check_high_cardinality_columns(model: ModelIR) -> list[Finding]:
     return findings
 
 
+def _check_inactive_relationships(model: ModelIR) -> list[Finding]:
+    rule = RULE_MAP["MODEL_INACTIVE_RELATIONSHIP"]
+    findings: list[Finding] = []
+    for rel in model.relationships:
+        if not rel.is_active:
+            ref = f"{rel.from_table}[{rel.from_column}] -> {rel.to_table}[{rel.to_column}]"
+            findings.append(
+                rule.make_finding(
+                    object_type="relationship",
+                    object_ref=ref,
+                    message=(
+                        "Relationship is inactive; verify it is intentionally used via "
+                        "USERELATIONSHIP() and not a forgotten join."
+                    ),
+                    evidence={
+                        "cardinality": rel.cardinality,
+                        "cross_filtering": rel.cross_filtering,
+                    },
+                )
+            )
+    return findings
+
+
+def _check_no_measures(model: ModelIR) -> list[Finding]:
+    rule = RULE_MAP["MODEL_NO_MEASURES"]
+    if model.measures:
+        return []
+    return [
+        rule.make_finding(
+            object_type="model",
+            object_ref=model.source_name,
+            message=(
+                "Semantic model defines 0 explicit DAX measures, indicating reliance on "
+                "implicit column summarization."
+            ),
+            evidence={"table_count": len(model.tables)},
+        )
+    ]
+
+
+def _check_float_key_columns(model: ModelIR) -> list[Finding]:
+    rule = RULE_MAP["MODEL_FLOAT_KEY_COLUMN"]
+    col_map = model.column_map
+    findings: list[Finding] = []
+    seen: set[tuple[str, str]] = set()
+    for rel in model.relationships:
+        if _is_auto_date_table(rel.from_table) or _is_auto_date_table(rel.to_table):
+            continue
+        for key in ((rel.from_table, rel.from_column), (rel.to_table, rel.to_column)):
+            if key in seen:
+                continue
+            col = col_map.get(key)
+            if col is None or not col.data_type:
+                continue
+            if col.data_type.strip().lower() in _FLOAT_TYPE_TOKENS:
+                seen.add(key)
+                findings.append(
+                    rule.make_finding(
+                        object_type="column",
+                        object_ref=f"'{key[0]}'[{key[1]}]",
+                        message=(
+                            f"Relationship key column uses floating-point type "
+                            f"({col.data_type!r}), risking precision mismatches and slower joins."
+                        ),
+                        evidence={"data_type": col.data_type},
+                    )
+                )
+    return findings
+
+
+def _check_wide_tables(model: ModelIR) -> list[Finding]:
+    rule = RULE_MAP["MODEL_WIDE_TABLE"]
+    findings: list[Finding] = []
+    for table in model.tables:
+        if _is_auto_date_table(table.name):
+            continue
+        if len(table.columns) > WIDE_TABLE_COLUMN_THRESHOLD:
+            findings.append(
+                rule.make_finding(
+                    object_type="table",
+                    object_ref=table.name,
+                    message=(
+                        f"Table '{table.name}' has {len(table.columns)} columns "
+                        f"(threshold: {WIDE_TABLE_COLUMN_THRESHOLD})."
+                    ),
+                    evidence={
+                        "column_count": len(table.columns),
+                        "threshold": WIDE_TABLE_COLUMN_THRESHOLD,
+                    },
+                )
+            )
+    return findings
+
+
 ALL_RULES: tuple[RuleDefinition, ...] = (
     RuleDefinition(
         rule_id="REL_BIDIRECTIONAL_FILTER",
@@ -502,6 +598,70 @@ ALL_RULES: tuple[RuleDefinition, ...] = (
         applicable_formats=("pbix",),
         check=_check_high_cardinality_columns,
         availability_guard=_require_vertipaq_stats,
+    ),
+    RuleDefinition(
+        rule_id="MODEL_INACTIVE_RELATIONSHIP",
+        name="Review inactive relationships",
+        category="Modeling",
+        severity=0,
+        description=(
+            "Inactive relationships do not propagate filters unless explicitly invoked with "
+            "USERELATIONSHIP()."
+        ),
+        recommendation=(
+            "Confirm the inactive relationship supports role-playing dimensions via "
+            "USERELATIONSHIP(), or remove it if obsolete."
+        ),
+        applicable_formats=("pbix", "pbit", "pbip"),
+        check=_check_inactive_relationships,
+    ),
+    RuleDefinition(
+        rule_id="MODEL_NO_MEASURES",
+        name="Define explicit DAX measures",
+        category="Modeling",
+        severity=1,
+        description=(
+            "Models without explicit measures rely on implicit visual aggregations, "
+            "which are harder to audit, reuse, and format consistently."
+        ),
+        recommendation=(
+            "Create explicit DAX measures for core KPIs and hide raw numeric columns "
+            "that should not be implicitly summarized."
+        ),
+        applicable_formats=("pbix", "pbit", "pbip"),
+        check=_check_no_measures,
+    ),
+    RuleDefinition(
+        rule_id="MODEL_FLOAT_KEY_COLUMN",
+        name="Avoid floating-point relationship keys",
+        category="Performance",
+        severity=2,
+        description=(
+            "Floating-point join keys (double/float) can cause rounding mismatches and "
+            "suboptimal VertiPaq compression compared to integer keys."
+        ),
+        recommendation=(
+            "Convert relationship key columns to whole integer (Int64) or exact text keys "
+            "upstream in Power Query or the data warehouse."
+        ),
+        applicable_formats=("pbix", "pbit", "pbip"),
+        check=_check_float_key_columns,
+    ),
+    RuleDefinition(
+        rule_id="MODEL_WIDE_TABLE",
+        name="Normalize or prune wide tables",
+        category="Performance",
+        severity=1,
+        description=(
+            "Very wide tables increase memory footprint, slow refreshes, and clutter the "
+            "field list for report authors."
+        ),
+        recommendation=(
+            "Drop unused columns upstream and normalize repeating attributes into focused "
+            "dimension tables."
+        ),
+        applicable_formats=("pbix", "pbit", "pbip"),
+        check=_check_wide_tables,
     ),
 )
 

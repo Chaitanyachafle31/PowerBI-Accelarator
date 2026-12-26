@@ -16,26 +16,44 @@ from modelaudit_core.schemas import (
     RelationshipIR,
     TableIR,
 )
-from modelaudit_core.security import redact_m_secrets, validate_zip_archive
+from modelaudit_core.security import (
+    DEFAULT_ZIP_LIMITS,
+    ZipSafetyLimits,
+    redact_m_secrets,
+    validate_zip_archive,
+)
+
+
+def _is_missing(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, (list, tuple, set, dict)):
+        return False
+    try:
+        result = pd.isna(value)
+        if isinstance(result, bool):
+            return result
+        item = getattr(result, "item", None)
+        return bool(item()) if callable(item) else False
+    except (TypeError, ValueError):
+        return False
 
 
 def _safe_str(value: Any) -> str | None:
-    if value is None or (isinstance(value, float) and pd.isna(value)):
-        return None
-    if pd.isna(value):
+    if _is_missing(value):
         return None
     text = str(value)
     return text if text != "" else None
 
 
 def _safe_int(value: Any) -> int | None:
-    if value is None or pd.isna(value):
+    if _is_missing(value):
         return None
     return int(value)
 
 
 def _safe_bool(value: Any) -> bool | None:
-    if value is None or pd.isna(value):
+    if _is_missing(value):
         return None
     return bool(value)
 
@@ -47,14 +65,14 @@ def _df_attr(model: PBIXRay, attr: str) -> pd.DataFrame:
     return val if isinstance(val, pd.DataFrame) else pd.DataFrame()
 
 
-def parse_pbix(path: Path) -> ModelIR:
+def parse_pbix(path: Path, *, zip_limits: ZipSafetyLimits = DEFAULT_ZIP_LIMITS) -> ModelIR:
     """Parse a .pbix archive into a normalized ModelIR using pbixray (on_disk=True).
 
     Reads structural metadata, DAX expressions, relationships, redacted M scripts,
     and VertiPaq statistics only — never materializes or persists raw table rows.
     """
     # Validate archive structure before handing it to pbixray/xpress decompression.
-    validate_zip_archive(path)
+    validate_zip_archive(path, limits=zip_limits)
 
     pbix = PBIXRay(str(path), on_disk=True)
     try:

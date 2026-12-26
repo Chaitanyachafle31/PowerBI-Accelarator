@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Background,
   Controls,
@@ -7,6 +7,7 @@ import {
   MiniMap,
   Position,
   ReactFlow,
+  useReactFlow,
   type Edge,
   type Node,
   type NodeProps,
@@ -72,12 +73,26 @@ function TableNodeComponent({ data }: NodeProps<FlowTableNode>) {
       }}
     >
       <Handle
+        id="left-target"
         type="target"
         position={Position.Left}
         style={{ background: style.border, border: "none", width: 8, height: 8 }}
       />
       <Handle
+        id="left-source"
         type="source"
+        position={Position.Left}
+        style={{ background: style.border, border: "none", width: 8, height: 8 }}
+      />
+      <Handle
+        id="right-source"
+        type="source"
+        position={Position.Right}
+        style={{ background: style.border, border: "none", width: 8, height: 8 }}
+      />
+      <Handle
+        id="right-target"
+        type="target"
         position={Position.Right}
         style={{ background: style.border, border: "none", width: 8, height: 8 }}
       />
@@ -197,6 +212,17 @@ function TableNodeComponent({ data }: NodeProps<FlowTableNode>) {
 
 const NODE_TYPES = { tableNode: TableNodeComponent };
 
+function FitViewSync({ trigger }: { trigger: string }) {
+  const { fitView } = useReactFlow();
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      void fitView({ padding: 0.16, duration: 220 });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [fitView, trigger]);
+  return null;
+}
+
 function computeLayeredLayout(nodes: GraphNode[]): Map<string, { x: number; y: number }> {
   const positions = new Map<string, { x: number; y: number }>();
 
@@ -288,11 +314,16 @@ export function RelationshipDiagram({ graph }: RelationshipDiagramProps) {
 
       const cardLabel = formatCardinalityShort(edge.cardinality);
       const cfLabel = edge.is_bidirectional ? " · Both" : "";
+      const srcPos = positions.get(edge.from_table);
+      const tgtPos = positions.get(edge.to_table);
+      const targetIsLeft = srcPos && tgtPos && tgtPos.x < srcPos.x;
 
       return {
         id: edge.id,
         source: edge.from_table,
         target: edge.to_table,
+        sourceHandle: targetIsLeft ? "left-source" : "right-source",
+        targetHandle: targetIsLeft ? "right-target" : "left-target",
         label: `${cardLabel}${cfLabel}`,
         animated: edge.is_bidirectional && edge.is_active,
         style: {
@@ -324,6 +355,15 @@ export function RelationshipDiagram({ graph }: RelationshipDiagramProps) {
       issueEdgeCount: visibleEdges.filter((e) => e.has_issue).length,
     };
   }, [graph, hideAutoDate]);
+
+  useEffect(() => {
+    setSelectedEdge((current) => {
+      if (!current) return null;
+      return flowEdges.some((edge) => edge.id === current.id) ? current : null;
+    });
+  }, [flowEdges]);
+
+  const fitTrigger = `${hideAutoDate}-${graph.nodes.length}-${graph.edges.length}`;
 
   return (
     <div className="space-y-3">
@@ -385,7 +425,8 @@ export function RelationshipDiagram({ graph }: RelationshipDiagramProps) {
           nodeTypes={NODE_TYPES}
           fitView
           fitViewOptions={{ padding: 0.16 }}
-          minZoom={0.2}
+          onlyRenderVisibleElements
+          minZoom={0.15}
           maxZoom={1.75}
           nodesDraggable
           nodesConnectable={false}
@@ -396,6 +437,7 @@ export function RelationshipDiagram({ graph }: RelationshipDiagramProps) {
           }}
           onPaneClick={() => setSelectedEdge(null)}
         >
+          <FitViewSync trigger={fitTrigger} />
           <Background gap={20} size={1} color="var(--color-border)" />
           <Controls showInteractive={false} />
           <MiniMap

@@ -1,6 +1,6 @@
 # ModelAudit — Power BI Semantic Model Auditor
 
-`modelaudit_core` is a decoupled, deterministic Python library and CLI that parses Power BI files (`.pbix` and `.pbit`) into a normalized Pydantic intermediate representation (`ModelIR`), runs deterministic best-practice rules, and computes a weighted 0–100 health score.
+`modelaudit_core` is a decoupled, deterministic Python library and CLI that parses Power BI files (`.pbix`, `.pbit`, and `.pbip`/TMDL folders) into a normalized Pydantic intermediate representation (`ModelIR`), runs deterministic best-practice rules, and computes a weighted 0–100 health score.
 
 `modelaudit_api` wraps `modelaudit_core` in a FastAPI service (Phase 2 backend) with ephemeral streaming uploads, relationship-graph payloads, VertiPaq footprint summaries, and stateless CSV/Markdown/JSON report exports.
 
@@ -23,8 +23,8 @@ pbi_work/
 │   │   ├── schemas.py
 │   │   ├── security.py
 │   │   ├── dax.py
-│   │   ├── parsers/          # load_model(), pbixray, pbit
-│   │   ├── rules/            # Registry & first 10 rules
+│   │   ├── parsers/          # load_model(), pbixray, pbit, pbip/TMDL
+│   │   ├── rules/            # Registry & 14 deterministic rules
 │   │   ├── scorer.py
 │   │   └── cli.py
 │   └── modelaudit_api/       # FastAPI service layer (Phase 2)
@@ -35,7 +35,7 @@ pbi_work/
 │       └── __main__.py       # Uvicorn launcher
 ├── web/                      # React 19 + TypeScript + Vite frontend (Phase 2)
 │   ├── Dockerfile            # Multi-stage node:22-alpine -> nginx-unprivileged
-│   ├── nginx.conf            # SPA fallback + /api/ proxy + 250m body limit
+│   ├── nginx.conf            # SPA fallback + /api/ proxy + 500m body limit
 │   └── src/
 │       ├── components/       # Upload, Summary, FindingsTable, Dialog, Diagram, VertiPaq, Metadata
 │       ├── api.ts
@@ -54,8 +54,9 @@ pbi_work/
 ## Quick Start (Local `.venv`)
 
 ```powershell
-# CLI (Phase 1)
+# CLI (Phase 1 + Phase 3 .pbip/TMDL)
 .\.venv\Scripts\python -m modelaudit_core tests\fixtures\Artificial_Intelligence_Sample.pbix --summary
+.\.venv\Scripts\python -m modelaudit_core path\to\Model.pbip --summary
 
 # API (Phase 2 backend)
 .\.venv\Scripts\python -m modelaudit_api
@@ -72,7 +73,7 @@ pbi_work/
 | --- | --- | --- |
 | `GET` | `/api/health` | Service version, upload limit, supported formats |
 | `GET` | `/api/rules` | Metadata catalog for all deterministic rules |
-| `POST` | `/api/audit` | Multipart `.pbix`/`.pbit` upload → `AuditReport` + `ModelGraph` + `top_columns` (ephemeral temp dir deleted immediately) |
+| `POST` | `/api/audit` | Multipart `.pbix`/`.pbit` upload (up to **500 MiB**) → `AuditReport` + `ModelGraph` + `top_columns` (ephemeral temp dir deleted immediately) |
 | `POST` | `/api/export/{csv\|markdown\|json}` | Stateless export of an `AuditReport` with CSV formula-injection neutralization |
 
 ## Quick Start (Local Frontend Dev)
@@ -100,7 +101,7 @@ docker compose up --build api web
 docker compose --profile cli run --rm modelaudit /data/Artificial_Intelligence_Sample.pbix
 ```
 
-## Implemented Best-Practice Rules (Phase 1)
+## Implemented Best-Practice Rules (14 rules)
 
 | Rule ID | Category | Severity | Formats |
 | --- | --- | --- | --- |
@@ -109,6 +110,10 @@ docker compose --profile cli run --rm modelaudit /data/Artificial_Intelligence_S
 | `MODEL_AUTO_DATE_TIME` | Performance | High (2) | `.pbix`, `.pbit`, `.pbip` |
 | `MODEL_HIDE_FOREIGN_KEYS` | Modeling | Medium (1) | `.pbix`, `.pbit`, `.pbip` |
 | `MODEL_DISCONNECTED_TABLE` | Modeling | Medium (1) | `.pbix`, `.pbit`, `.pbip` |
+| `MODEL_INACTIVE_RELATIONSHIP` | Modeling | Info (0) | `.pbix`, `.pbit`, `.pbip` |
+| `MODEL_NO_MEASURES` | Modeling | Medium (1) | `.pbix`, `.pbit`, `.pbip` |
+| `MODEL_FLOAT_KEY_COLUMN` | Performance | High (2) | `.pbix`, `.pbit`, `.pbip` |
+| `MODEL_WIDE_TABLE` | Performance | Medium (1) | `.pbix`, `.pbit`, `.pbip` |
 | `DAX_DIVIDE_INSTEAD_OF_SLASH` | DAX | Medium (1) | `.pbix`, `.pbit`, `.pbip` |
 | `DAX_AVOID_IFERROR` | DAX | High (2) | `.pbix`, `.pbit`, `.pbip` |
 | `DAX_FILTER_TABLE_IN_CALCULATE` | Performance | Critical (3) | `.pbix`, `.pbit`, `.pbip` |
